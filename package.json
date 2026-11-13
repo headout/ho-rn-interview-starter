@@ -40,7 +40,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "question": "tsx scripts/question.mts",
-    "clean": "rm -rf node_modules .expo dist web-build ios/build android/build android/.gradle /tmp/metro-* /tmp/haste-map-*"
+    "clean": "rm -rf node_modules .expo dist web-build ios/build android/build android/.gradle /tmp/metro-* /tmp/haste-map-*",
+    "test": "tsx --test scripts/question.test.mts"
   },
   "private": true
 }

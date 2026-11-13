@@ -1,8 +1,8 @@
 # 📱 React Native interview starter
 
-Managed Expo (SDK 57) + Expo Router shell for an **AI-assisted machine coding** interview.
+Managed Expo (SDK 57) + Expo Router shell for a React Native interview.
 
-You may use **any AI tools** you prefer during the round (Cursor, ChatGPT, Claude, Copilot, etc.). This repo is only a local shell — the interviewer sends the real question at interview time, and one command loads it into this project.
+You may use **AI tools** (Cursor, ChatGPT, Claude, Copilot, etc.) at your interviewer's discretion. Confirm whether AI is allowed before using it. This repo is only a local shell — the interviewer sends the real question at interview time, and one command loads it into this project.
 
 ---
 
@@ -35,7 +35,7 @@ npm run ios      # or: npm run android
 
 Confirm the app opens on a simulator/emulator or device, then leave it in a working state. The checked-in `src` is a placeholder — it gets replaced during the interview.
 
-You do **not** need to build any features beforehand, and you will not push anything anywhere. Working locally with no remote is fine.
+You do **not** need to build any features beforehand, and you will not push anything anywhere. Keep the clone's remote configured so each question can start from the latest `main`.
 
 ---
 
@@ -47,7 +47,7 @@ The interviewer sends a **question link**. From your project root (the folder wi
 npm run question "<link>"
 ```
 
-That downloads the question, swaps in the new `src`, runs `npm install` if needed, and commits.
+That downloads the question, saves any uncommitted changes on a local `interview/saved-*` branch, and creates an `interview/question-*` branch from the latest remote `main`. It swaps in the new `src`, runs `npm install` if needed, and commits. Nothing is pushed.
 
 Then restart the app:
 

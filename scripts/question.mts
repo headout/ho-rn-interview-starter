@@ -1,6 +1,6 @@
 /**
  * Loads the interview question from a link the interviewer shares in the
- * meeting chat, and commits the result.
+ * meeting chat, saves current work, and commits the result on a fresh branch.
  *
  * Usage: npm run question "<link>"
  *
@@ -10,12 +10,14 @@
  * `npm install` runs automatically before committing.
  */
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   cp,
   mkdir,
   mkdtemp,
   readdir,
+  readFile,
   rename,
   rm,
   writeFile,
@@ -25,6 +27,10 @@ import { join } from "node:path";
 
 const url = process.argv[2];
 const root = process.cwd();
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 function fail(msg: string): never {
   console.error(`\n❌ ${msg}`);
@@ -39,9 +45,20 @@ function run(cmd: string, args: string[]) {
   });
 }
 
+function git(args: string[]): string {
+  return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
+}
+
 if (!url) fail('Missing link. Run: npm run question "<link>"');
 if (!existsSync(join(root, "package.json")))
   fail("Run this from the project root (the folder with package.json).");
+
+const loaderSource = await readFile(new URL(import.meta.url), "utf8");
+const starterPackage: unknown = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+if (!isRecord(starterPackage) || !isRecord(starterPackage.devDependencies) || typeof starterPackage.devDependencies.tsx !== "string") {
+  fail("The starter is missing tsx. Clone a fresh copy before loading a question.");
+}
+const loaderVersion = starterPackage.devDependencies.tsx;
 
 const tmp = await mkdtemp(join(tmpdir(), "ho-question-"));
 const tarball = join(tmp, "question.tar.gz");
@@ -73,6 +90,26 @@ if (entries.length === 1 && entries[0].isDirectory()) {
 }
 if (entries.length === 0) fail("Archive was empty. Ask your interviewer.");
 
+const remotes = git(["remote"]).split("\n").filter(Boolean);
+const remote = remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : undefined;
+if (!remote) fail("Keep the starter's origin remote so new questions can start from the latest main.");
+
+console.log("🔄 Fetching the latest main…");
+run("git", ["fetch", remote, "main"]);
+const base = git(["rev-parse", "FETCH_HEAD"]);
+const suffix = `${Date.now()}-${randomUUID().slice(0, 8)}`;
+const savedBranch = `interview/saved-${suffix}`;
+const questionBranch = `interview/question-${suffix}`;
+
+if (git(["status", "--porcelain"])) {
+  run("git", ["switch", "-c", savedBranch]);
+  run("git", ["add", "-A"]);
+  run("git", ["commit", "-m", "chore: save work before next interview question"]);
+  if (git(["status", "--porcelain"])) fail(`Could not save all changes. Your work is on ${savedBranch}; resolve them before retrying.`);
+  console.log(`💾 Previous work saved locally on ${savedBranch}`);
+}
+run("git", ["switch", "--no-track", "-c", questionBranch, base]);
+
 console.log(
   `🔁 Applying: ${entries.map((e) => e.name + (e.isDirectory() ? "/" : "")).join(", ")}`,
 );
@@ -91,20 +128,25 @@ for (const entry of entries) {
 }
 await rm(tmp, { recursive: true, force: true });
 
+await mkdir(join(root, "scripts"), { recursive: true });
+await writeFile(join(root, "scripts", "question.mts"), loaderSource);
+
 if (packageJsonChanged) {
+  const questionPackage: unknown = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+  if (!isRecord(questionPackage)) fail("The question has an invalid package.json. Ask your interviewer.");
+  const scripts = isRecord(questionPackage.scripts) ? questionPackage.scripts : {};
+  const devDependencies = isRecord(questionPackage.devDependencies) ? questionPackage.devDependencies : {};
+  questionPackage.scripts = { ...scripts, question: "tsx scripts/question.mts" };
+  questionPackage.devDependencies = { ...devDependencies, tsx: loaderVersion };
+  await writeFile(join(root, "package.json"), JSON.stringify(questionPackage, null, 2) + "\n");
   console.log("📚 package.json changed — running npm install…");
   run("npm", ["install"]);
 }
 
 console.log("💾 Committing…");
-try {
-  run("git", ["add", "-A"]);
-  run("git", ["commit", "-m", "chore: load interview question"]);
-} catch {
-  console.warn(
-    "⚠️  Could not commit (not a git repo, or nothing to commit). Continuing.",
-  );
-}
+run("git", ["add", "-A"]);
+run("git", ["commit", "-m", "chore: load interview question"]);
+console.log(`🌿 New question branch: ${questionBranch}`);
 
 console.log(
   "\n✅ Question loaded. Now restart the app:\n" +
