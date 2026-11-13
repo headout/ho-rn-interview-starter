@@ -127,6 +127,15 @@ test("saves work from main and question branches, starts from fresh remote main,
     assert.equal(git(root, "branch", "--list", "interview/saved-*"), savedBefore);
     assert.equal(git(root, "rev-parse", "HEAD^"), git(upstream, "rev-parse", "main"));
 
+    await writeFile(join(upstream, "package.json"), JSON.stringify({ devDependencies: { tsx: "^4.23.1" }, scripts: { question: "tsx scripts/question.mts" } }, null, 2) + "\n");
+    git(upstream, "add", "-A");
+    git(upstream, "commit", "-m", "normalize starter package");
+    git(upstream, "push", "origin", "main");
+    git(upstream, "archive", "--format=tar.gz", "--output=" + join(dir, "question.tar.gz"), "main");
+    const noChangeResult = await runLoader();
+    assert.equal(noChangeResult.code, 0, noChangeResult.output);
+    assert.equal(git(root, "rev-parse", "HEAD"), git(upstream, "rev-parse", "main"));
+
     const branches = git(root, "branch", "--list");
     expired = true;
     assert.notEqual((await runLoader()).code, 0);
@@ -137,15 +146,22 @@ test("saves work from main and question branches, starts from fresh remote main,
     assert.equal(git(root, "branch", "--list"), branches);
     git(root, "remote", "set-url", "origin", remote);
 
-    await writeFile(join(root, "src", "question.ts"), "unsaved work must survive a commit failure");
     const hook = join(root, ".git", "hooks", "pre-commit");
     await writeFile(hook, "#!/bin/sh\nexit 1\n");
     await chmod(hook, 0o755);
+    execFileSync("tar", ["-czf", join(dir, "question.tar.gz"), "-C", join(dir, "machine-coding"), "."]);
+    const checkpointFailure = await runLoader();
+    assert.equal(checkpointFailure.code, 0, checkpointFailure.output);
+    assert.match(checkpointFailure.output, /Question loaded on .*but not committed/);
+    assert.match(checkpointFailure.output, /Now restart the app/);
+    assert.match(git(root, "branch", "--show-current"), /^interview\/question-/);
+    assert.equal(await readFile(join(root, "src", "question.ts"), "utf8"), "machine-coding");
+    await writeFile(join(root, "src", "question.ts"), "unsaved work must survive a commit failure");
     assert.notEqual((await runLoader()).code, 0);
     assert.match(git(root, "branch", "--show-current"), /^interview\/saved-/);
     assert.equal(await readFile(join(root, "src", "question.ts"), "utf8"), "unsaved work must survive a commit failure");
     assert.equal(git(root, "rev-parse", "main"), localMain);
-    assert.equal(git(upstream, "rev-parse", "main~1"), originalMain);
+    assert.equal(git(upstream, "rev-parse", "main~2"), originalMain);
   } finally {
     server.close();
     await rm(dir, { recursive: true, force: true });

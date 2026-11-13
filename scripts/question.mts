@@ -103,8 +103,12 @@ const questionBranch = `interview/question-${suffix}`;
 
 if (git(["status", "--porcelain"])) {
   run("git", ["switch", "-c", savedBranch]);
-  run("git", ["add", "-A"]);
-  run("git", ["commit", "-m", "chore: save work before next interview question"]);
+  try {
+    run("git", ["add", "-A"]);
+    run("git", ["commit", "-m", "chore: save work before next interview question"]);
+  } catch {
+    fail(`Could not save your work on ${savedBranch}. No new question was loaded. Fix the Git error above, then retry.`);
+  }
   if (git(["status", "--porcelain"])) fail(`Could not save all changes. Your work is on ${savedBranch}; resolve them before retrying.`);
   console.log(`💾 Previous work saved locally on ${savedBranch}`);
 }
@@ -143,9 +147,15 @@ if (packageJsonChanged) {
   run("npm", ["install"]);
 }
 
-console.log("💾 Committing…");
-run("git", ["add", "-A"]);
-run("git", ["commit", "-m", "chore: load interview question"]);
+if (git(["status", "--porcelain"])) {
+  console.log("💾 Committing…");
+  try {
+    run("git", ["add", "-A"]);
+    run("git", ["commit", "-m", "chore: load interview question"]);
+  } catch {
+    console.warn(`⚠️ Question loaded on ${questionBranch}, but not committed. Your files are intact. Fix the Git error above and commit them manually.`);
+  }
+}
 console.log(`🌿 New question branch: ${questionBranch}`);
 
 console.log(
